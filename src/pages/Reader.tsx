@@ -10,7 +10,7 @@ export { StatusPicker };
 import { useAccount } from "../reader/cloud";
 import { forgetLesson } from "../reader/gone";
 import { DESK_VIEWS, KIND_FILTERS, KIND_LABEL, LANES, LANE_LABEL, LESSON_SORTS, SORT_LABEL, VIEW_LABEL, deskRows, videoAuthors, type DeskView, type KindFilter, type Lane, type LessonRow, type LessonSort } from "../reader/libraryViews";
-import { unmarkedWords, highlightRuns } from "../reader/lessonDesk";
+import { unmarkedWords, highlightRuns, resumeSid } from "../reader/lessonDesk";
 import { normalize, parse, phraseIndex, reader, useReader, type Context, type Item, type Lesson, type Status, type Token } from "../reader/model";
 import { lessonMedia } from "../reader/sync";
 import { VideoStudy } from "../reader/VideoStudy";
@@ -245,7 +245,7 @@ function Library({ missing }: { missing: boolean }) {
                   <td>{row.video ? "视频" : "文本"}</td>
                   <td className="num">{row.unique}</td>
                   <td className="num">{row.known}%</td>
-                  <td>{openedLabel(row.opened || row.created)}</td>
+                  <td>{row.video && row.opened > 0 ? (row.done ? "已看完" : `第 ${(row.sid ?? 0) + 1} 句`) : openedLabel(row.opened || row.created)}</td>
                   <td><DeleteButton armed={armed === row.id} onClick={() => drop(row.id)} /></td>
                 </tr>
               ))}
@@ -296,7 +296,7 @@ function LessonTile({ row, armed, onDelete }: { row: LessonRow; armed: boolean; 
           <span style={{ width: `${row.known}%` }} />
         </span>
         <span className="rd-card-foot">
-          <span>{LANE_LABEL[row.lane]} · {row.known}% 已知</span>
+          <span>{row.video && row.opened > 0 ? (row.done ? "已看完" : `看到第 ${(row.sid ?? 0) + 1} 句`) : `${LANE_LABEL[row.lane]} · ${row.known}% 已知`}</span>
           {row.video && <Youtube size={12} />}
         </span>
       </a>
@@ -448,11 +448,11 @@ function LessonView({ lesson, focusSid }: { lesson: Lesson; focusSid?: number })
       live = false;
     };
   }, [lesson.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [cur, setCur] = useState(() => {
-    const n = doc.sentences.length;
-    const want = focusSid ?? lesson.sid ?? doc.paragraphs[doc.pages[Math.max(0, startPage)]?.from ?? 0]?.tokens[0]?.sid ?? 0;
-    return Math.max(0, Math.min(n - 1, want));
-  });
+  const [cur, setCur] = useState(() => resumeSid(lesson.sid, doc.sentences.length, focusSid));
+  const curRef = useRef(cur);
+  const pageRef = useRef(page);
+  curRef.current = cur;
+  pageRef.current = page;
   const [showTr, setShowTr] = useState(() => localStorage.getItem(TR_KEY) === "1");
   const [tr, setTr] = useState<Record<number, string>>({});
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -471,6 +471,12 @@ function LessonView({ lesson, focusSid }: { lesson: Lesson; focusSid?: number })
   );
 
   useEffect(() => reader.updateLesson(lesson.id, { page, sid: cur, opened: Date.now() }), [page, cur, lesson.id]);
+  useEffect(() => {
+    const id = lesson.id;
+    return () => {
+      reader.updateLesson(id, { page: pageRef.current, sid: curRef.current, opened: Date.now() });
+    };
+  }, [lesson.id]);
   useEffect(() => localStorage.setItem(TR_KEY, showTr ? "1" : "0"), [showTr]);
   useEffect(() => {
     if (!showTr || mode !== "sentence" || tr[cur] != null) return;

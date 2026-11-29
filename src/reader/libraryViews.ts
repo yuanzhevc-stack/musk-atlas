@@ -32,6 +32,10 @@ export interface LessonRow {
   author: string;
   created: number;
   opened: number;
+  /** Sentence index saved when the lesson was left. */
+  sid?: number;
+  /** Set when the last sentence's 下一句 finished the video. */
+  done?: number;
   unique: number;
   blue: number;
   learning: number;
@@ -68,6 +72,8 @@ export function lessonRow(lesson: Lesson, items: Record<string, Item>): LessonRo
     author: lesson.yt?.author ?? "",
     created: lesson.created,
     opened,
+    sid: lesson.sid,
+    done: lesson.done,
     unique: stats.unique,
     blue: stats.blue,
     learning: stats.learning,
@@ -115,7 +121,11 @@ export function sortLessons(rows: LessonRow[], sort: LessonSort): LessonRow[] {
     if (sort === "created") return b.created - a.created || byTitle(a, b);
     if (sort === "known") return b.known - a.known || byTitle(a, b);
     if (sort === "blue") return b.blue - a.blue || byTitle(a, b);
-    return (b.opened || b.created) - (a.opened || a.created) || byTitle(a, b);
+    const aSeen = a.opened > 0;
+    const bSeen = b.opened > 0;
+    if (aSeen !== bSeen) return aSeen ? -1 : 1;
+    if (aSeen && bSeen) return b.opened - a.opened || byTitle(a, b);
+    return b.created - a.created || byTitle(a, b);
   });
   return copy;
 }

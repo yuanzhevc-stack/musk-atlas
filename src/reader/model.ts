@@ -7,6 +7,7 @@
  *  - `srs` is an optional FSRS card (src/store/srs.ts) so items can join spaced review. */
 import { useSyncExternalStore } from "react";
 import { review, type CardState, type Grade } from "../store/srs";
+import type { AskBody } from "./askContract";
 
 /** 1–4 = LingQ learning levels (yellow fading), 5 = known, -1 = ignored. Blue (new) words are simply absent. */
 export type Status = 1 | 2 | 3 | 4 | 5 | -1;
@@ -37,6 +38,12 @@ export interface MediaRef {
   e?: number;
 }
 
+/** One saved question about this word. The lead is the answer; points support it. */
+export interface AskNote extends AskBody {
+  q: string;
+  at: number;
+}
+
 export interface Item {
   key: string;
   text: string;
@@ -48,6 +55,8 @@ export interface Item {
   created: number;
   updated: number;
   srs?: CardState;
+  /** Questions asked from the word card or the corpus. Kept with the item. */
+  asks?: AskNote[];
 }
 
 export interface Lesson {
@@ -60,6 +69,8 @@ export interface Lesson {
   page?: number;
   /** Sentence-view position. */
   sid?: number;
+  /** Stamped when 下一句 is pressed on the last sentence. */
+  done?: number;
   /** Imported from YouTube: video id + start time (seconds) of every sentence (by sid). */
   yt?: { v: string; times: number[]; kind: "manual" | "asr"; author?: string };
 }
@@ -147,6 +158,15 @@ export const reader = {
       : { key, text: text.trim(), kind: key.includes(" ") ? "phrase" : "word", status: 1, meaning: "", notes: "", created: now, updated: now, ctx, ...patch };
     commit({ ...state, items: { ...state.items, [key]: next } });
     return next;
+  },
+  /** Save a pyramid answer on the word. Creates the corpus item if it is not there yet. */
+  rememberAsk(text: string, note: AskBody & { q: string }, ctx?: Context) {
+    const key = normalize(text);
+    if (!key) return;
+    const prev = state.items[key];
+    const saved: AskNote = { q: note.q, at: Date.now(), lead: note.lead, points: note.points, ...(note.example ? { example: note.example } : {}) };
+    const asks = [...(prev?.asks ?? []).filter((row) => row.q !== saved.q), saved].slice(-12);
+    return this.upsert(text, { asks }, ctx);
   },
   setStatus(text: string, status: Status, ctx?: Context) {
     return this.upsert(text, { status }, ctx);

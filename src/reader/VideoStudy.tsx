@@ -8,13 +8,14 @@ import { ecdict, translate } from "./dict";
 import { LocalPlayer } from "./LocalPlayer";
 import { saveChoice, type SourceChoice } from "./hostedLesson";
 import { adoptReady, cacheStatusLine, downloadPercent, enqueueFullCache, forgetReady, fullMediaUrl, openingSource, readFullCache, rememberedJob, rememberedReady, retryFullCache, type CacheView } from "./fullCache";
-import { DESK_MODES, MODE_LABEL, clipReached, dragPhrase, highlightRuns, keptCaption, loopDecision, loopRange, nextSpeed, REPLAY_BLOCKED, rowDisclosure, rowPointer, selectedPhrase, showsChinese, unmarkedWords, type DeskMode, type RowDisclosure } from "./lessonDesk";
+import { DESK_MODES, MODE_LABEL, clipReached, dragPhrase, highlightRuns, keptCaption, loopDecision, loopRange, nextSpeed, REPLAY_BLOCKED, rowDisclosure, rowPointer, selectedPhrase, showsChinese, stepSentence, unmarkedWords, type DeskMode, type RowDisclosure } from "./lessonDesk";
 import { LessonPractice } from "./LessonPractice";
 import { readNote, writeNote } from "./lessonNotes";
 import { centerScroll, followAllowed, lessonMedia, sentenceAt, sentenceSpan, shouldRecenter } from "./sync";
 import { YoutubePlayer, type PlayerHandle, type PlayerPhase } from "./YoutubePlayer";
 import { captionsToLesson, clockOf, fetchCaptions, sentenceCase, watchUrl } from "./youtube";
 import { toast } from "../ui/Toast";
+import { go } from "../lib/router";
 
 type Sel = { from: number; to: number };
 const statusClass = (it?: Item) => (!it ? "s-new" : it.status === 5 ? "s-known" : it.status === -1 ? "s-ign" : `s-${it.status}`);
@@ -309,10 +310,16 @@ export function VideoStudy({
     requestAnimationFrame(() => alignTo(curRef.current, "force"));
   };
   const step = (d: 1 | -1) => {
-    const n = curRef.current + d;
-    if (n < 0 || n >= lines.length) return;
+    const action = stepSentence(curRef.current, d, lines.length);
+    if (action.type === "stay") return;
     if (d > 0) reader.markKnown(unmarkedWords(lines[curRef.current]?.tokens ?? [], new Set(Object.keys(itemsRef.current)), phraseRef.current, selRef.current));
-    jump(n);
+    if (action.type === "done") {
+      reader.updateLesson(lesson.id, { sid: curRef.current, opened: Date.now(), done: Date.now() });
+      toast("这节看完了", "ok");
+      go({ page: "reader" });
+      return;
+    }
+    jump(action.sid);
   };
   const applyPhrase = (start: number, end: number) => {
     const phrase = dragPhrase(start, end);
@@ -821,7 +828,7 @@ export function VideoStudy({
           <button type="button" className={ipaOn ? "is-on" : ""} aria-pressed={ipaOn} onClick={() => setIpaOn((v) => !v)} aria-label="音标" data-testid="desk-ipa"><span className="desk-glyph">æ</span><span>音标</span></button>
           <button type="button" onClick={() => step(-1)} disabled={cur <= 0} aria-label="上一句" data-testid="vs-prev"><SkipBack size={18} /><span>上一句</span></button>
           <button type="button" className="desk-play" onClick={() => { if (atEnd.current) replay(); else player.current?.toggle(); }} disabled={playDisabled} aria-label={phase === "playing" ? "暂停" : "播放"} data-testid="vs-play">{phase === "playing" ? <Pause size={18} /> : <Play size={18} />}<span>{phase === "playing" ? "暂停" : "播放"}</span></button>
-          <button type="button" onClick={() => step(1)} disabled={cur >= last} aria-label="下一句" data-testid="vs-next"><SkipForward size={18} /><span>下一句</span></button>
+          <button type="button" onClick={() => step(1)} aria-label={cur >= last ? "看完并返回" : "下一句"} data-testid="vs-next"><SkipForward size={18} /><span>下一句</span></button>
           <button type="button" className={pointA != null ? "is-on" : ""} aria-pressed={pointA != null} onClick={() => setPointA((a) => (a === cur ? null : cur))} aria-label="设置 A 点" data-testid="desk-a"><span className="desk-glyph">A</span><span>A点</span></button>
           <button type="button" className={loopOn ? "is-on" : ""} aria-pressed={loopOn} onClick={() => setLoopOn((v) => !v)} aria-label="单句循环" data-testid="desk-loop"><Repeat size={18} /><span>单句循环</span></button>
           <label className="desk-tool desk-interval">

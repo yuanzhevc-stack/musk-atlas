@@ -1,5 +1,6 @@
 import { handleAccount } from "./account";
 import { handleCaptions } from "./captions";
+import { handleAsk } from "./ask";
 import { handleExpress } from "./express";
 import { handleFullCache } from "./fullCache";
 
@@ -7,6 +8,7 @@ import { handleFullCache } from "./fullCache";
  * musk-atlas-tts — tiny proxy for xAI text-to-speech (stock preset voice only; no cloning).
  * POST { text } -> audio/mpeg. Audio is cached in R2 at tts/<sha256>.mp3 so repeats are free.
  * POST /express { q, context? } -> one English expression for a Chinese paraphrase (same XAI_API_KEY, separate budget).
+ * POST /ask { term, q, sentence? } -> one pyramid answer about that word (same key, separate budget).
  * GET /captions?v=<videoId> -> { v, title, lang, kind, segs:[[ms, durMs, text]] } — public YouTube captions
  * (manual English first, then auto; the transcript panel when player clients are bot-checked).
  * No cookies. Study data for a signed-in account lives in R2 under acct/. The browser only keeps the session token.
@@ -107,6 +109,10 @@ export default {
     if (url.pathname === "/express") {
       if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: h });
       return handleExpress(req, env, h);
+    }
+    if (url.pathname === "/ask") {
+      if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: h });
+      return handleAsk(req, env, h);
     }
     if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: h });
 

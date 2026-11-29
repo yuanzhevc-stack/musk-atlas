@@ -132,6 +132,22 @@ export function keptCaption(current: number, clockIndex: number, follow: boolean
   return follow ? clockIndex : current;
 }
 
+/** Where a lesson opens. A linked sentence wins; otherwise the sentence saved on the way out. */
+export function resumeSid(saved: number | undefined, count: number, focus?: number): number {
+  const raw = Number.isFinite(focus) ? focus! : Number.isFinite(saved) ? saved! : 0;
+  const last = Math.max(0, count - 1);
+  return Math.max(0, Math.min(last, Math.floor(raw)));
+}
+
+/** Forward from the last sentence finishes the video. Anything earlier just moves. */
+export function stepSentence(cur: number, delta: 1 | -1, count: number): { type: "move"; sid: number } | { type: "done" } | { type: "stay" } {
+  if (count <= 0 || !Number.isFinite(cur)) return { type: "stay" };
+  const n = cur + delta;
+  if (n < 0) return { type: "stay" };
+  if (n >= count) return delta > 0 ? { type: "done" } : { type: "stay" };
+  return { type: "move", sid: n };
+}
+
 /** Clicks on these controls keep their own job. A plain surface click replays the current sentence. */
 export const REPLAY_BLOCKED = "button, a, input, textarea, select, summary, label, audio, [data-ti], [role='tab']";
 

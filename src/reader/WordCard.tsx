@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { openWord } from "../lib/router";
 import { speak, useMeanings } from "./dict";
 import { MeaningList } from "./Meanings";
+import { AskSection } from "./AskSection";
 import { reader, useReader, type Context, type Item, type Status } from "./model";
 import { MuskSays } from "./MuskSays";
 import { gsel } from "./select";
@@ -175,6 +176,8 @@ export function WordCard({
       </label>
 
       <MeaningList m={m} active={hint} onPick={accept} onLex={m.lexId ? () => openWord(m.lexId!) : undefined} />
+
+      <AskSection text={text} sentence={sentence} ctx={ctx} />
 
       <label className="rd-field">
         <span>笔记</span>

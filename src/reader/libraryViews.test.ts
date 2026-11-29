@@ -34,6 +34,17 @@ test("known lessons land in the familiar lane", () => {
   assert.deepEqual(going, ["b"]);
 });
 
+test("a video you left stays above one you never opened", () => {
+  const watched: Lesson[] = [
+    { id: "new", title: "New import", text: "one two", created: 500, opened: 0, yt: { v: "aaaaaaaaaaa", times: [0], kind: "manual", author: "Dan" } },
+    { id: "left", title: "Left off", text: "one two", created: 1, opened: 40, sid: 8, yt: { v: "bbbbbbbbbbb", times: [0, 1], kind: "manual", author: "Dan" } },
+    { id: "older", title: "Older", text: "one two", created: 2, opened: 20, sid: 1, yt: { v: "ccccccccccc", times: [0], kind: "manual", author: "Dan" } },
+  ];
+  const rows = deskRows(watched, {}, { q: "", kind: "all", lane: "all", author: "", sort: "opened" });
+  assert.deepEqual(rows.map((row) => row.id), ["left", "older", "new"]);
+  assert.equal(rows[0]?.sid, 8);
+});
+
 test("videos filter and sort by youtuber", () => {
   const more: Lesson[] = [
     ...lessons,

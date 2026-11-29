@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkCloze, checkWords, clipReached, clozePieces, dragPhrase, highlightRuns, holdSentence, keptCaption, loopDecision, loopRange, nextSpeed, personalCards, REPLAY_BLOCKED, rowDisclosure, rowPointer, selectedPhrase, unmarkedWords } from "./lessonDesk.ts";
+import { checkCloze, checkWords, clipReached, clozePieces, dragPhrase, highlightRuns, holdSentence, keptCaption, loopDecision, loopRange, nextSpeed, personalCards, REPLAY_BLOCKED, resumeSid, rowDisclosure, rowPointer, selectedPhrase, stepSentence, unmarkedWords } from "./lessonDesk.ts";
 
 test("dictation compares words and ignores punctuation", () => {
   const hit = checkWords("Now we go this way.", "now we go this way");
@@ -70,10 +70,22 @@ test("a sentence pauses at its end and the caption stays until follow is on", ()
   assert.equal(clipReached(10, 10, 17), false);
   assert.equal(clipReached(16.95, 10, 17), true);
   assert.equal(keptCaption(6, 7, true), 7);
+  assert.equal(keptCaption(6, 7, false), 6);
   assert.equal(REPLAY_BLOCKED.includes("button"), true);
   assert.equal(REPLAY_BLOCKED.includes("[data-ti]"), true);
   assert.equal(REPLAY_BLOCKED.includes("input"), true);
   assert.equal(REPLAY_BLOCKED.includes("textarea"), true);
+});
+
+test("leaving a video resumes there, and next on the last sentence finishes it", () => {
+  assert.equal(resumeSid(12, 40), 12);
+  assert.equal(resumeSid(undefined, 40), 0);
+  assert.equal(resumeSid(99, 40), 39);
+  assert.equal(resumeSid(4, 40, 2), 2);
+  assert.deepEqual(stepSentence(3, 1, 10), { type: "move", sid: 4 });
+  assert.deepEqual(stepSentence(0, -1, 10), { type: "stay" });
+  assert.deepEqual(stepSentence(9, 1, 10), { type: "done" });
+  assert.deepEqual(stepSentence(0, 1, 0), { type: "stay" });
 });
 
 test("a word press looks up, a drag does not seek, and empty row space may seek", () => {

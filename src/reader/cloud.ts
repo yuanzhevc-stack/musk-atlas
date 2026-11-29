@@ -130,7 +130,7 @@ function apply(lib: CloudLibrary) {
 }
 
 function signature(lib: Omit<CloudLibrary, "rev" | "savedAt">) {
-  const lessons = (lib.lessons ?? []).map((l) => `${l.id}:${l.opened ?? 0}:${l.text?.length ?? 0}`).sort().join("|");
+  const lessons = (lib.lessons ?? []).map((l) => `${l.id}:${l.opened ?? 0}:${l.sid ?? ""}:${l.done ?? 0}:${l.text?.length ?? 0}`).sort().join("|");
   const items = Object.entries(lib.items ?? {}).map(([k, v]) => `${k}:${v?.updated ?? 0}`).sort().join("|");
   const notes = Object.keys(lib.notes ?? {}).sort().join("|");
   const cards = lib.progress && typeof lib.progress === "object" && lib.progress && "cards" in lib.progress ? Object.keys((lib.progress as { cards?: object }).cards ?? {}).length : 0;

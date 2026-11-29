@@ -7,6 +7,7 @@ import { normalize, reader, useReader, type Item } from "../reader/model";
 import { MuskSays } from "../reader/MuskSays";
 import { useMeanings } from "../reader/dict";
 import { MeaningList } from "../reader/Meanings";
+import { AskSection } from "../reader/AskSection";
 import { Rating, formatInterval, preview, type Grade } from "../store/srs";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
@@ -59,7 +60,7 @@ export function CorpusPage() {
   const due = items.filter((it) => it.srs && it.srs.due <= Date.now());
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
-    const out = ofKind.filter((it) => match(it, filter) && (!n || it.key.includes(n) || it.meaning.toLowerCase().includes(n) || it.notes.toLowerCase().includes(n) || it.ctx?.sentence.toLowerCase().includes(n)));
+    const out = ofKind.filter((it) => match(it, filter) && (!n || it.key.includes(n) || it.meaning.toLowerCase().includes(n) || it.notes.toLowerCase().includes(n) || it.ctx?.sentence.toLowerCase().includes(n) || (it.asks ?? []).some((row) => `${row.q} ${row.lead}`.toLowerCase().includes(n))));
     out.sort((a, b) => (sort === "alpha" ? a.key.localeCompare(b.key) : sort === "status" ? (a.status === -1 ? 9 : a.status) - (b.status === -1 ? 9 : b.status) || b.updated - a.updated : b.updated - a.updated));
     return out;
   }, [ofKind, q, filter, sort]);
@@ -294,6 +295,7 @@ export function CorpusRow({ it, open, onToggle, replay = 0 }: { it: Item; open: 
           <b>
             {it.text}
             {it.kind !== "word" && <em>{KIND_LABEL[it.kind]}</em>}
+            {!!it.asks?.length && <em className="cp-asked">问过</em>}
           </b>
           {s && it.kind !== "sentence" && !open && (
             <span className="rd-row-ctx">
@@ -362,6 +364,7 @@ export function CorpusRow({ it, open, onToggle, replay = 0 }: { it: Item; open: 
               {it.meaning || "（没有释义）"}
             </p>
           )}
+          <AskSection text={it.text} sentence={it.ctx?.sentence} ctx={it.ctx} />
         </div>
       )}
       <Sheet open={editing} onClose={() => setEditing(false)} label="编辑释义和笔记" className="rd-sheet">
