@@ -1,5 +1,5 @@
 /** Send a lesson file to the desk, then ask the worker to transcribe and cut it. */
-import { parse } from "./model";
+import { parse, splitSentences } from "./model";
 
 const TTS_URL = "https://musk-atlas-tts.yuanzhevc.workers.dev";
 export const STUDY_PART = 8 * 1024 * 1024;
@@ -133,6 +133,31 @@ export async function uploadStudy(
   }
 }
 
+function alignedCut(text: string, times: number[]): { text: string; times: number[] } | null {
+  if (parse(text).sentences.length === times.length) return { text, times };
+  const nextTimes: number[] = [];
+  const paras: string[] = [];
+  let i = 0;
+  for (const para of text.replace(/\r/g, "").split(/\n\n/)) {
+    const out: string[] = [];
+    for (const line of para.split("\n").map((s) => s.trim()).filter(Boolean)) {
+      const t0 = times[i++] ?? times[times.length - 1] ?? 0;
+      const parts = splitSentences(line).map((s) => s.trim()).filter(Boolean);
+      parts.forEach((part, k) => {
+        let t = Math.round((t0 + k * 0.1) * 10) / 10;
+        const prev = nextTimes[nextTimes.length - 1];
+        if (prev != null && t <= prev) t = Math.round((prev + 0.1) * 10) / 10;
+        out.push(part);
+        nextTimes.push(t);
+      });
+    }
+    if (out.length) paras.push(out.join("\n"));
+  }
+  const next = paras.join("\n\n");
+  if (!next || i !== times.length || parse(next).sentences.length !== nextTimes.length) return null;
+  return { text: next, times: nextTimes };
+}
+
 export async function cutStudy(v: string, token: string, onProgress: (label: string) => void = () => {}, fetchImpl: typeof fetch = fetch): Promise<StudyLesson> {
   onProgress("正在转写，长视频要等几分钟…");
   const res = await fetchImpl(`${TTS_URL}/study/cut`, {
@@ -144,6 +169,7 @@ export async function cutStudy(v: string, token: string, onProgress: (label: str
   const body = (await res.json()) as { v?: string; text?: string; times?: number[] };
   const text = typeof body.text === "string" ? body.text : "";
   const times = Array.isArray(body.times) ? body.times.filter((t) => typeof t === "number") : [];
-  if (!text || parse(text).sentences.length !== times.length) throw new Error("切句和句数对不上。");
-  return { v: body.v || v, text, times };
+  const cut = alignedCut(text, times);
+  if (!cut) throw new Error("切句和句数对不上。");
+  return { v: body.v || v, text: cut.text, times: cut.times };
 }

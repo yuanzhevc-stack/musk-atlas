@@ -655,7 +655,9 @@ export function VideoStudy({
     };
   }, [yt.v]);
   const readyUrl = (job?.verified ? job.url : rememberedReady(yt.v)?.url) ?? "";
-  const playingCache = source === "local" && readyUrl === fullMediaUrl(yt.v);
+  const ownFile = !lesson.url;
+  const fileUrl = fullMediaUrl(yt.v);
+  const playingCache = !ownFile && source === "local" && readyUrl === fileUrl;
   const switchSource = (next: SourceChoice) => {
     pinnedOnline.current = next === "online";
     const reported = player.current?.getTime();
@@ -686,7 +688,9 @@ export function VideoStudy({
   const last = Math.max(0, doc.sentences.length - 1);
   const lessonKeys = useMemo(() => new Set(all.flatMap((token) => (token.key ? [token.key] : []))), [all]);
   const q = query.trim().toLowerCase();
-  const visible = q ? lines.filter((line) => line.text.toLowerCase().includes(q) || (tr[line.sid] ?? "").toLowerCase().includes(q)) : lines;
+  const visible = q
+    ? lines.filter((line) => line.text.toLowerCase().includes(q) || (tr[line.sid] ?? "").toLowerCase().includes(q)).slice(0, 80)
+    : lines.slice(Math.max(0, cur - 24), Math.min(lines.length, cur + 25));
   const practice = mode === "dictation" || mode === "cloze" || mode === "zh2en" || mode === "cards";
   const showZh = showsChinese(mode);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -787,16 +791,18 @@ export function VideoStudy({
       <header className="desk-top">
         <a className="desk-back" href="#/reader" aria-label="返回课程">‹</a>
         <h1>{lesson.title}</h1>
+        {!ownFile && (
         <div className="desk-source" role="tablist" aria-label="视频来源" data-testid="vs-source">
           <button type="button" role="tab" aria-selected={playingCache} aria-label="已缓存的整段视频" className={playingCache ? "is-on" : ""} onClick={chooseLocal} data-testid="vs-source-local">本地</button>
           <button type="button" role="tab" aria-selected={!playingCache} className={!playingCache ? "is-on" : ""} onClick={() => switchSource("online")} data-testid="vs-source-online">在线</button>
         </div>
+        )}
       </header>
       <div className="desk-split">
       <div className="vs-stage" ref={stageRef}>
         <div className={hideVideo ? "desk-frame is-collapsed" : "desk-frame"}>
-        {playingCache ? (
-          <LocalPlayer key={readyUrl} ref={player} src={readyUrl} title={lesson.title} initial={bootAt} clip={bound} onTime={onTime} onPhase={setPhase} onDuration={setMediaDur} rate={speed} />
+        {ownFile || playingCache ? (
+          <LocalPlayer key={ownFile ? fileUrl : readyUrl} ref={player} src={ownFile ? fileUrl : readyUrl} title={lesson.title} initial={bootAt} clip={bound} onTime={onTime} onPhase={setPhase} onDuration={setMediaDur} rate={speed} />
         ) : (
           <YoutubePlayer key="online" ref={player} videoId={yt.v} title={lesson.title} initial={bootAt} clip={bound} onTime={onTime} onPhase={setPhase} onDuration={setMediaDur} onUseLocal={chooseLocal} rate={speed} />
         )}

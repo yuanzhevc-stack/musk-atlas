@@ -226,4 +226,10 @@ export function captionsToLesson(c: Captions) {
 }
 
 export const watchUrl = (v: string, t = 0) => `https://www.youtube.com/watch?v=${v}${t > 0 ? `&t=${Math.floor(t)}s` : ""}`;
-export const clockOf = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+export const clockOf = (t: number) => {
+  const s = Math.max(0, Math.floor(Number.isFinite(t) ? t : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+};
