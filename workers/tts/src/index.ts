@@ -1,8 +1,9 @@
-import { handleAccount } from "./account";
+import { handleAccount, userFromRequest } from "./account";
 import { handleCaptions } from "./captions";
 import { handleAsk } from "./ask";
 import { handleExpress } from "./express";
 import { handleFullCache } from "./fullCache";
+import { handleStudy, transcribeUrl } from "./study";
 
 /**
  * musk-atlas-tts — tiny proxy for xAI text-to-speech (stock preset voice only; no cloning).
@@ -104,8 +105,23 @@ export default {
     const h = cors(origin);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     if (url.pathname.startsWith("/auth/") || url.pathname === "/library") return handleAccount(req, env.BUCKET, h, Date.now());
+    if (url.pathname.startsWith("/study/")) {
+      const user = await userFromRequest(req, env.BUCKET, Date.now());
+      return handleStudy(req, asJobBucket(env.BUCKET), h, {
+        now: Date.now(),
+        user,
+        transcribe: (mediaUrl) => transcribeUrl(env.XAI_API_KEY, mediaUrl),
+      });
+    }
     if (url.pathname.startsWith("/full/")) return handleFullCache(req, asJobBucket(env.BUCKET), h, { secret: env.CACHE_JOB_SECRET ?? "", now: Date.now() });
-    if (url.pathname === "/captions" && req.method === "GET") return handleCaptions(url, env, h);
+    if (url.pathname === "/captions" && req.method === "GET") {
+      // These study cuts are already on the desk. YouTube captions would replace them on open.
+      const kept = url.searchParams.get("v");
+      if (kept === "SgHutTmrtLc" || kept === "MQU6w-pINAM" || kept === "erzG-EhWOQ4") {
+        return new Response(JSON.stringify({ error: "kept" }), { status: 404, headers: { ...h, "Content-Type": "application/json" } });
+      }
+      return handleCaptions(url, env, h);
+    }
     if (url.pathname === "/express") {
       if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: h });
       return handleExpress(req, env, h);

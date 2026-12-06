@@ -554,6 +554,9 @@ export function VideoStudy({
     const v = yt.v;
     const cased = lesson.text.split("\n").map((line) => sentenceCase(line)).join("\n");
     if (cased !== lesson.text) reader.updateLesson(lesson.id, { text: cased, opened: Date.now() });
+    // A finished sentence cut stays. YouTube captions are only for the one-line placeholder.
+    const finished = (yt.times?.length ?? 0) > 1 && !lesson.text.includes("句子还没切");
+    if (finished) return;
     void fetchCaptions(v)
       .then((c) => {
         if (!live) return;

@@ -177,6 +177,12 @@ export async function handleAccount(req: Request, bucket: AccountBucket, headers
   return json({ error: "not-found" }, 404, headers);
 }
 
+export async function userFromRequest(req: Request, bucket: AccountBucket, now: number): Promise<{ id: string; email: string } | null> {
+  const token = bearer(req);
+  if (!token) return null;
+  return userForToken(bucket, token, now);
+}
+
 async function safeEqualAsync(a: string, b: string) {
   return safeEqual(a, b);
 }

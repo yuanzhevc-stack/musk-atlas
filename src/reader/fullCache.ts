@@ -28,6 +28,8 @@ export interface CacheView {
   fps?: number;
   vcodec?: string;
   acodec?: string;
+  /** A file the desk uploaded, not a YouTube download. Shorter files still count. */
+  study?: boolean;
   progress?: { phase: "download" | "upload"; received: number; total?: number };
 }
 
@@ -35,7 +37,7 @@ const JOB_KEY = "musk-atlas:full-job:v1";
 const READY_KEY = "musk-atlas:full-ready:v1";
 
 type JobStore = { version: 1; byVideo: Record<string, CacheView> };
-type ReadyStore = { version: 1; byVideo: Record<string, { url: string; bytes: number; duration: number }> };
+type ReadyStore = { version: 1; byVideo: Record<string, { url: string; bytes: number; duration: number; study?: boolean }> };
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -62,8 +64,10 @@ export function rememberedReady(videoId: string): { url: string; bytes: number; 
   const expected = fullMediaUrl(videoId);
   const bare = (url: string) => url.split("?")[0];
   if (!rec || bare(rec.url) !== bare(expected) || rec.url.includes("/clips/")) return null;
-  if (rec.bytes < 2_000_000) return null;
-  if (rec.duration > 0 && rec.duration < 20) return null;
+  const minBytes = rec.study ? 100_000 : 2_000_000;
+  const minDur = rec.study ? 3 : 20;
+  if (rec.bytes < minBytes) return null;
+  if (rec.duration > 0 && rec.duration < minDur) return null;
   if (rec.url !== expected) {
     rec.url = expected;
     writeJson(READY_KEY, store);
@@ -71,11 +75,11 @@ export function rememberedReady(videoId: string): { url: string; bytes: number; 
   return rec;
 }
 
-export function rememberReady(videoId: string, bytes: number, duration: number) {
+export function rememberReady(videoId: string, bytes: number, duration: number, study = false) {
   const store = readJson<ReadyStore>(READY_KEY, { version: 1, byVideo: {} });
   if (!store.byVideo) store.byVideo = {};
   store.version = 1;
-  store.byVideo[videoId] = { url: fullMediaUrl(videoId), bytes, duration };
+  store.byVideo[videoId] = { url: fullMediaUrl(videoId), bytes, duration, ...(study ? { study: true } : {}) };
   writeJson(READY_KEY, store);
 }
 
@@ -99,8 +103,9 @@ export function adoptReady(started: SourceChoice, phase: "loading" | "playing" |
 
 function viewFrom(raw: Partial<CacheView> & { v?: string }, fallback: string): CacheView {
   const v = raw.v || fallback;
-  const big = typeof raw.bytes === "number" && raw.bytes >= 2_000_000;
-  const longEnough = raw.duration == null || (typeof raw.duration === "number" && raw.duration >= 20);
+  const study = raw.study === true;
+  const big = typeof raw.bytes === "number" && raw.bytes >= (study ? 100_000 : 2_000_000);
+  const longEnough = study ? typeof raw.duration === "number" && raw.duration >= 3 : raw.duration == null || (typeof raw.duration === "number" && raw.duration >= 20);
   const verified =
     raw.status === "ready" &&
     big &&
@@ -119,6 +124,7 @@ function viewFrom(raw: Partial<CacheView> & { v?: string }, fallback: string): C
     fps: typeof raw.fps === "number" ? raw.fps : undefined,
     vcodec: typeof raw.vcodec === "string" ? raw.vcodec : undefined,
     acodec: typeof raw.acodec === "string" ? raw.acodec : undefined,
+    study: study || undefined,
     progress: progressOf(raw.progress),
   };
 }
@@ -188,7 +194,7 @@ function rememberJob(view: CacheView) {
   store.version = 1;
   store.byVideo[view.v] = view;
   writeJson(JOB_KEY, store);
-  if (view.verified && view.bytes) rememberReady(view.v, view.bytes, view.duration && view.duration >= 20 ? view.duration : 0);
+  if (view.verified && view.bytes) rememberReady(view.v, view.bytes, view.study ? view.duration || 0 : view.duration && view.duration >= 20 ? view.duration : 0, !!view.study);
 }
 
 export function rememberedJob(videoId: string): CacheView | null {
@@ -250,9 +256,9 @@ async function storedFile(v: string, fetchImpl: typeof fetch): Promise<CacheView
   try {
     const pub = await fetchImpl(`${PUBLIC_BASE}/full/ready/${v}.json`, { cache: "no-store" });
     if (pub.ok) {
-      const rec = (await pub.json().catch(() => null)) as { bytes?: number; duration?: number; url?: string } | null;
+      const rec = (await pub.json().catch(() => null)) as { bytes?: number; duration?: number; url?: string; study?: boolean } | null;
       if (rec) {
-        const view = viewFrom({ v, status: "ready", runner: "configured", bytes: rec.bytes, duration: rec.duration, url: rec.url || fullMediaUrl(v) }, v);
+        const view = viewFrom({ v, status: "ready", runner: "configured", bytes: rec.bytes, duration: rec.duration, url: rec.url || fullMediaUrl(v), study: rec.study === true }, v);
         if (view.verified) return view;
       }
     }

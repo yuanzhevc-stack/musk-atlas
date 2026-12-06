@@ -13,10 +13,11 @@ import { DESK_VIEWS, KIND_FILTERS, KIND_LABEL, LANES, LANE_LABEL, LESSON_SORTS, 
 import { unmarkedWords, highlightRuns, resumeSid } from "../reader/lessonDesk";
 import { normalize, parse, phraseIndex, reader, useReader, type Context, type Item, type Lesson, type Status, type Token } from "../reader/model";
 import { lessonMedia } from "../reader/sync";
+import { cutStudy, studyFileOk, uploadStudy } from "../reader/studyUpload";
 import { VideoStudy } from "../reader/VideoStudy";
 import { gsel } from "../reader/select";
 import { captionsToLesson, clockOf, fetchCaptions, watchUrl, youtubeIdIn } from "../reader/youtube";
-import { fullMediaUrl, readFullCache, rememberedReady, retryFullCache } from "../reader/fullCache";
+import { fullMediaUrl, readFullCache, rememberReady, rememberedReady, retryFullCache } from "../reader/fullCache";
 import { SplitSheet } from "../reader/SplitSheet";
 import { retainMedia } from "../reader/mediaCache";
 import { Sheet } from "../ui/Sheet";
@@ -353,11 +354,14 @@ function DeleteButton({ armed, onClick }: { armed: boolean; onClick: () => void 
 }
 
 function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const account = useAccount();
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   const [err, setErr] = useState("");
+  const [retryV, setRetryV] = useState("");
   // Any YouTube id in the link or the pasted text becomes a video lesson, same as the ones already on the desk.
   const vid = youtubeIdIn(url) || youtubeIdIn(text);
   const ok = !busy && (!!vid || text.trim().length > 0);
@@ -366,6 +370,65 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     setUrl("");
     setText("");
     setErr("");
+    setNote("");
+    setRetryV("");
+  };
+  const finishUpload = (v: string, body: string, times: number[], name: string, duration: number, bytes: number) => {
+    const ls = reader.addLesson({
+      title: title.trim() || name,
+      text: body,
+      yt: { v, times, kind: "asr" },
+    });
+    if (bytes >= 100_000 && duration >= 3) rememberReady(v, bytes, duration, true);
+    reset();
+    onClose();
+    go({ page: "reader", l: ls.id });
+  };
+  const onFile = async (file: File | undefined) => {
+    if (!file || busy) return;
+    const token = account.session?.token;
+    if (!token) {
+      setErr("先到「我的」登录，再上传。");
+      return;
+    }
+    if (!/\.mp4$/i.test(file.name) && file.type !== "video/mp4") {
+      setErr("只收 mp4。");
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    setRetryV("");
+    setNote("正在读视频…");
+    try {
+      const meta = await probeVideo(file);
+      const refused = studyFileOk({ size: file.size, height: meta.height, duration: meta.duration });
+      if (refused) throw new Error(refused);
+      const name = file.name.replace(/\.mp4$/i, "").replace(/[_]+/g, " ").slice(0, 120) || "上传的视频";
+      const lesson = await uploadStudy(file, token, meta, setNote);
+      finishUpload(lesson.v, lesson.text, lesson.times, name, meta.duration, file.size);
+    } catch (e) {
+      const error = e as Error & { v?: string };
+      setErr(error.message);
+      setNote("");
+      if (error.v) setRetryV(error.v);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const retryCut = async () => {
+    const token = account.session?.token;
+    const v = retryV;
+    if (!token || !v || v === "pending" || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const lesson = await cutStudy(v, token, setNote);
+      finishUpload(lesson.v, lesson.text, lesson.times, "上传的视频", 0, 0);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
   const submit = async () => {
     if (!ok) return;
@@ -396,8 +459,31 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   };
   return (
     <Sheet open={open} onClose={onClose} label="导入课程" className="rd-sheet">
-      <h2 className="rd-sheet-title">导入课程</h2>
-      <div className="rd-form">
+        <h2 className="rd-sheet-title">导入课程</h2>
+        <div className="rd-upload">
+          <label className={`rd-btn ${busy ? "is-off" : ""}`}>
+            上传 mp4
+            <input
+              type="file"
+              accept="video/mp4,.mp4"
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                void onFile(file);
+              }}
+              data-testid="import-file"
+            />
+          </label>
+          <p>登录后选一个不超过 720p 的 mp4。这页上传、转写、按句切开，不用再经对话。</p>
+          {note && <p data-testid="import-note">{note}</p>}
+          {retryV && (
+            <button className="rd-btn" type="button" disabled={busy} onClick={() => void retryCut()}>
+              再转写一次
+            </button>
+          )}
+        </div>
+        <div className="rd-form">
         <label>
           <span>标题</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="可留空" data-testid="import-title" />
@@ -422,6 +508,25 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       </div>
     </Sheet>
   );
+}
+
+function probeVideo(file: File): Promise<{ height: number; duration: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const height = video.videoHeight;
+      const duration = video.duration;
+      URL.revokeObjectURL(url);
+      resolve({ height, duration });
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("这个文件打不开。"));
+    };
+    video.src = url;
+  });
 }
 
 /* ---------- lesson ---------- */

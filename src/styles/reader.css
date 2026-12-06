@@ -437,6 +437,19 @@
   letter-spacing: -0.02em;
   margin-bottom: 18px;
 }
+.rd-upload {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+.rd-upload p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.rd-upload input { display: none; }
+.rd-btn.is-off { opacity: 0.55; pointer-events: none; }
+
 .rd-form {
   display: grid;
   gap: 14px;
