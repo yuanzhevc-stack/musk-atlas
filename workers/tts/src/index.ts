@@ -82,7 +82,7 @@ function asJobBucket(bucket: R2Bucket) {
 
 const cors = (origin: string) => ({
   "Access-Control-Allow-Origin": origin,
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Expose-Headers": "X-TTS-Cache, X-TTS-Voice",
   "Access-Control-Max-Age": "86400",
