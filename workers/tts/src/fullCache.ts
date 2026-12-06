@@ -70,7 +70,7 @@ export interface JobBucket {
   put(key: string, value: string, opts?: { httpMetadata?: { contentType?: string; cacheControl?: string } }): Promise<void>;
   list(prefix: string): Promise<string[]>;
   createMultipart(key: string): Promise<{ uploadId: string }>;
-  uploadPart(key: string, uploadId: string, partNumber: number, body: ArrayBuffer): Promise<UploadedPart>;
+  uploadPart(key: string, uploadId: string, partNumber: number, body: ArrayBuffer | ReadableStream): Promise<UploadedPart>;
   completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
 }

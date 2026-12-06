@@ -3,6 +3,7 @@ import { parse } from "./model";
 
 const TTS_URL = "https://musk-atlas-tts.yuanzhevc.workers.dev";
 export const STUDY_PART = 8 * 1024 * 1024;
+const PARALLEL = 4;
 const MAX_BYTES = 512 * 1024 * 1024;
 
 export function splitParts(size: number, part = STUDY_PART): { start: number; end: number }[] {
@@ -66,19 +67,48 @@ export async function uploadStudy(
   const { v, uploadId } = (await started.json()) as { v: string; uploadId: string };
   const parts = splitParts(file.size);
   const uploaded: { partNumber: number; etag: string }[] = [];
-  try {
-    for (let i = 0; i < parts.length; i++) {
+  const stop = new AbortController();
+  let cursor = 0;
+  let sent = 0;
+  let failed: unknown;
+  const sendOne = async () => {
+    for (;;) {
+      if (stop.signal.aborted) return;
+      const i = cursor++;
+      if (i >= parts.length) return;
       const slice = parts[i];
       const last = i === parts.length - 1 ? "&last=1" : "";
-      onProgress(`正在上传 ${Math.round((i / parts.length) * 100)}%`);
-      const res = await fetchImpl(`${TTS_URL}/study/part?v=${encodeURIComponent(v)}&uploadId=${encodeURIComponent(uploadId)}&part=${i + 1}${last}`, {
-        method: "POST",
-        headers,
-        body: file.slice(slice.start, slice.end),
-      });
-      if (!res.ok) return fail(res);
+      let res: Response;
+      try {
+        res = await fetchImpl(`${TTS_URL}/study/part?v=${encodeURIComponent(v)}&uploadId=${encodeURIComponent(uploadId)}&part=${i + 1}${last}`, {
+          method: "POST",
+          headers,
+          body: file.slice(slice.start, slice.end),
+          signal: stop.signal,
+        });
+      } catch (err) {
+        if (!failed) failed = err;
+        stop.abort();
+        throw err;
+      }
+      if (!res.ok) {
+        stop.abort();
+        try {
+          await fail(res);
+        } catch (err) {
+          if (!failed) failed = err;
+          throw err;
+        }
+      }
       uploaded.push((await res.json()) as { partNumber: number; etag: string });
+      sent += slice.end - slice.start;
+      onProgress(`正在上传 ${Math.round((sent / file.size) * 100)}%`);
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, parts.length) }, () => sendOne()));
+    if (uploaded.length !== parts.length) throw failed instanceof Error ? failed : new Error("上传没有完成。");
+    uploaded.sort((a, b) => a.partNumber - b.partNumber);
     onProgress("正在放好视频…");
     const done = await fetchImpl(`${TTS_URL}/study/complete`, {
       method: "POST",
@@ -87,12 +117,14 @@ export async function uploadStudy(
     });
     if (!done.ok) return fail(done);
   } catch (err) {
+    stop.abort();
     await fetchImpl(`${TTS_URL}/study/abort`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ v, uploadId }),
     }).catch(() => null);
-    throw err;
+    const aborted = err instanceof Error && err.name === "AbortError";
+    throw aborted && failed instanceof Error ? failed : err;
   }
   try {
     return await cutStudy(v, token, onProgress, fetchImpl);

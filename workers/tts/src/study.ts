@@ -119,9 +119,17 @@ export async function handleStudy(
     if (!v || !uploadId || !Number.isInteger(partNumber) || partNumber < 1 || partNumber > 100) return json({ error: "bad-part" }, 400, headers);
     const session = await readJson<UploadSession>(bucket, uploadKey(v));
     if (!owned(session, user, uploadId)) return json({ error: "unknown-upload" }, 409, headers);
-    const body = await req.arrayBuffer();
-    if (!partSizeOk(body.byteLength, isLast)) return json({ error: "bad-part-size" }, 413, headers);
-    const part = await bucket.uploadPart(mediaKey(v), uploadId, partNumber, body);
+    const declared = Number(req.headers.get("content-length"));
+    let payload: ArrayBuffer | ReadableStream;
+    if (Number.isFinite(declared) && declared > 0 && req.body) {
+      if (!partSizeOk(declared, isLast)) return json({ error: "bad-part-size" }, 413, headers);
+      payload = req.body;
+    } else {
+      const buffered = await req.arrayBuffer();
+      if (!partSizeOk(buffered.byteLength, isLast)) return json({ error: "bad-part-size" }, 413, headers);
+      payload = buffered;
+    }
+    const part = await bucket.uploadPart(mediaKey(v), uploadId, partNumber, payload);
     return json(part, 200, headers);
   }
 

@@ -67,7 +67,7 @@ function asJobBucket(bucket: R2Bucket) {
       const opened = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: "video/mp4" } });
       return { uploadId: opened.uploadId };
     },
-    async uploadPart(key: string, uploadId: string, partNumber: number, body: ArrayBuffer) {
+    async uploadPart(key: string, uploadId: string, partNumber: number, body: ArrayBuffer | ReadableStream) {
       const part = await bucket.resumeMultipartUpload(key, uploadId).uploadPart(partNumber, body);
       return { partNumber: part.partNumber, etag: part.etag };
     },
