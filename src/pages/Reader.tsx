@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Bookmark, Youtube, X as Close, Check, ChevronLeft, Columns3, Languages, ChevronRight, ExternalLink, LayoutGrid, Pause, Play, Plus, Search, SlidersHorizontal, Table2, Trash2 } from "lucide-react";
+import { ArrowLeft, BookOpen, Bookmark, Youtube, X as Close, Check, ChevronLeft, Columns3, Languages, ChevronRight, ExternalLink, LayoutGrid, Pause, Play, Plus, Scissors, Search, SlidersHorizontal, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { go } from "../lib/router";
@@ -17,6 +17,7 @@ import { VideoStudy } from "../reader/VideoStudy";
 import { gsel } from "../reader/select";
 import { captionsToLesson, clockOf, fetchCaptions, watchUrl, youtubeIdIn } from "../reader/youtube";
 import { fullMediaUrl, readFullCache, rememberedReady, retryFullCache } from "../reader/fullCache";
+import { SplitSheet } from "../reader/SplitSheet";
 import { retainMedia } from "../reader/mediaCache";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
@@ -71,6 +72,7 @@ function Library({ missing }: { missing: boolean }) {
   const account = useAccount();
   const saved = useMemo(readDesk, []);
   const [importing, setImporting] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [view, setView] = useState<DeskView>(saved.view);
   const [kind, setKind] = useState<KindFilter>(saved.kind);
   const [lane, setLane] = useState<Lane | "all">(saved.lane);
@@ -229,6 +231,9 @@ function Library({ missing }: { missing: boolean }) {
             </div>
           )}
         </div>
+        <button className="rd-btn" type="button" onClick={() => setSplitting(true)} data-testid="split-open">
+          <Scissors size={16} /> 切开
+        </button>
         <button className="rd-btn rd-btn-primary" type="button" onClick={() => setImporting(true)} data-testid="import-open">
           <Plus size={16} /> 导入
         </button>
@@ -297,6 +302,7 @@ function Library({ missing }: { missing: boolean }) {
           ))}
         </div>
       )}
+      <SplitSheet open={splitting} onClose={() => setSplitting(false)} />
       <ImportSheet open={importing} onClose={() => setImporting(false)} />
     </div>
   );
