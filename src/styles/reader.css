@@ -2849,6 +2849,12 @@ body.is-study .main { padding: 0; margin: 0; max-width: none; }
 .desk .vs-subs .desk-note-form { margin-top: 8px; }
 .desk .vs-subs .vs-line.rd-text { cursor: pointer; }
 
+/* On a phone or tablet the current sentence is already on the card. The list under it repeats that sentence. */
+@media (max-width: 899px) {
+  .desk-search,
+  .desk .desk-transcript .vs-subs { display: none; }
+}
+
 .rd-ask {
   display: grid;
   gap: 8px;
