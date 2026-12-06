@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deskRows, type LessonRow } from "./libraryViews";
-import type { Item, Lesson } from "./model";
+import { countSentences, deskRows, lessonProgress, type LessonRow } from "./libraryViews";
+import { parse, type Item, type Lesson } from "./model";
 
 const lessons: Lesson[] = [
   { id: "a", title: "Dan Koe", text: "hello world again", created: 10, opened: 50, yt: { v: "aaaaaaaaaaa", times: [0], kind: "manual", author: "Dan" } },
@@ -55,4 +55,47 @@ test("videos filter and sort by youtuber", () => {
   assert.deepEqual(naval.map((row) => row.id), ["d"]);
   const ordered = deskRows(more, items, { q: "", kind: "all", lane: "all", author: "", sort: "author" });
   assert.deepEqual(ordered.map((row) => row.id), ["a", "d", "e", "b", "c"]);
+});
+
+test("sentence count matches the reader split", () => {
+  const text = "Hello world. Next one.\n\nA third line.\nFourth stays.";
+  assert.equal(countSentences(text), parse(text).sentences.length);
+  assert.equal(countSentences(text), 4);
+});
+
+test("a watched video bar is the sentence you left, not known words", () => {
+  const row: LessonRow = {
+    id: "m",
+    title: "Marina",
+    video: true,
+    author: "Lingua Marina",
+    created: 1,
+    opened: 5,
+    sid: 23,
+    sentences: 335,
+    unique: 747,
+    blue: 373,
+    learning: 1,
+    known: 50,
+    lane: "going",
+  };
+  assert.deepEqual(lessonProgress(row), { pct: 7, label: "看到第 24 / 335 句" });
+  assert.deepEqual(lessonProgress({ ...row, opened: 0, sid: undefined }), { pct: 0, label: "还没看" });
+  assert.deepEqual(lessonProgress({ ...row, done: 1 }), { pct: 100, label: "已看完" });
+  assert.equal(lessonProgress({ ...row, video: false }).pct, 50);
+});
+
+test("新添加 is unopened and 上次学习 is what you already opened", () => {
+  const text = ["Alpha one.", "Beta two.", "Gamma three.", "Delta four."].join("\n");
+  const pile: Lesson[] = [
+    { id: "fresh", title: "TOEFL", text, created: 300, yt: { v: "aaaaaaaaaaa", times: [0, 1, 2, 3], kind: "asr", author: "Lingua Marina" } },
+    { id: "left", title: "Marina", text, created: 100, opened: 20, sid: 0, yt: { v: "bbbbbbbbbbb", times: [0, 1, 2, 3], kind: "asr", author: "Lingua Marina" } },
+    { id: "older", title: "Notes", text: "plain note", created: 200, opened: 10 },
+  ];
+  const added = deskRows(pile, items, { q: "", kind: "all", lane: "all", author: "", sort: "created", shelf: "added" });
+  assert.deepEqual(added.map((row) => row.id), ["fresh"]);
+  assert.equal(added[0]?.sentences, 4);
+  const studied = deskRows(pile, items, { q: "", kind: "all", lane: "all", author: "", sort: "opened", shelf: "studied" });
+  assert.deepEqual(studied.map((row) => row.id), ["left", "older"]);
+  assert.deepEqual(lessonProgress(studied[0]!), { pct: 25, label: "看到第 1 / 4 句" });
 });

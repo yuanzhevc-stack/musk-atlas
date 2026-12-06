@@ -9,7 +9,7 @@ import { StatusPicker, WordCard, type Sel } from "../reader/WordCard";
 export { StatusPicker };
 import { useAccount } from "../reader/cloud";
 import { forgetLesson } from "../reader/gone";
-import { DESK_VIEWS, KIND_FILTERS, KIND_LABEL, LANES, LANE_LABEL, LESSON_SORTS, SORT_LABEL, VIEW_LABEL, deskRows, videoAuthors, type DeskView, type KindFilter, type Lane, type LessonRow, type LessonSort } from "../reader/libraryViews";
+import { DESK_VIEWS, KIND_FILTERS, KIND_LABEL, LANES, LANE_LABEL, LESSON_SORTS, SHELVES, SHELF_LABEL, SORT_LABEL, VIEW_LABEL, deskRows, lessonProgress, videoAuthors, type DeskView, type KindFilter, type Lane, type LessonRow, type LessonSort, type Shelf } from "../reader/libraryViews";
 import { unmarkedWords, highlightRuns, resumeSid } from "../reader/lessonDesk";
 import { normalize, parse, phraseIndex, reader, useReader, type Context, type Item, type Lesson, type Status, type Token } from "../reader/model";
 import { lessonMedia } from "../reader/sync";
@@ -42,7 +42,7 @@ export function ReaderPage({ l, s }: { l?: string; s?: string }) {
 const DESK_KEY = "musk-atlas:reader:desk";
 
 function readDesk() {
-  const fallback = { view: "gallery" as DeskView, kind: "all" as KindFilter, lane: "all" as Lane | "all", author: "", sort: "opened" as LessonSort };
+  const fallback = { view: "gallery" as DeskView, kind: "all" as KindFilter, lane: "all" as Lane | "all", author: "", sort: "opened" as LessonSort, shelf: "all" as Shelf };
   try {
     const raw = JSON.parse(localStorage.getItem(DESK_KEY) || "{}") as Partial<typeof fallback>;
     return {
@@ -51,6 +51,7 @@ function readDesk() {
       lane: raw.lane === "all" || LANES.includes(raw.lane as Lane) ? (raw.lane as Lane | "all") : fallback.lane,
       author: typeof raw.author === "string" ? raw.author.trim() : "",
       sort: LESSON_SORTS.includes(raw.sort as LessonSort) ? (raw.sort as LessonSort) : fallback.sort,
+      shelf: SHELVES.includes(raw.shelf as Shelf) ? (raw.shelf as Shelf) : fallback.shelf,
     };
   } catch {
     return fallback;
@@ -75,6 +76,7 @@ function Library({ missing }: { missing: boolean }) {
   const [lane, setLane] = useState<Lane | "all">(saved.lane);
   const [author, setAuthor] = useState(saved.author);
   const [sort, setSort] = useState<LessonSort>(saved.sort);
+  const [shelf, setShelf] = useState<Shelf>(saved.shelf);
   const [q, setQ] = useState("");
   const [menu, setMenu] = useState<"filter" | "sort" | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
@@ -105,14 +107,15 @@ function Library({ missing }: { missing: boolean }) {
   }, [videoIds]);
   useEffect(() => {
     try {
-      localStorage.setItem(DESK_KEY, JSON.stringify({ view, kind, lane, author, sort }));
+      localStorage.setItem(DESK_KEY, JSON.stringify({ view, kind, lane, author, sort, shelf }));
     } catch {
       /* a private window can refuse the write; the choice still applies now */
     }
-  }, [view, kind, lane, author, sort]);
+  }, [view, kind, lane, author, sort, shelf]);
   const authors = useMemo(() => videoAuthors(st.lessons), [st.lessons]);
-  const rows = useMemo(() => deskRows(st.lessons, st.items, { q, kind, lane, author, sort }), [st.lessons, st.items, q, kind, lane, author, sort]);
+  const rows = useMemo(() => deskRows(st.lessons, st.items, { q, kind, lane, author, sort, shelf }), [st.lessons, st.items, q, kind, lane, author, sort, shelf]);
   const filtering = !!q.trim() || kind !== "all" || lane !== "all" || !!author;
+  const narrowed = filtering || shelf !== "all";
   const drop = (id: string) => {
     if (armed !== id) {
       setArmed(id);
@@ -132,7 +135,7 @@ function Library({ missing }: { missing: boolean }) {
           <p className="rd-eyebrow">阅读</p>
           <h1 className="rd-title">课程</h1>
         </div>
-        <p className="rd-dim rd-head-meta">{filtering ? `${rows.length} / ${st.lessons.length}` : st.lessons.length} 节</p>
+        <p className="rd-dim rd-head-meta">{narrowed ? `${rows.length} / ${st.lessons.length}` : st.lessons.length} 节</p>
       </header>
       {missing && <p className="rd-dim">这节课不在这个账号里。</p>}
       {!account.session && <p className="rd-dim">还没登录。这些课只在这台浏览器，到「我的」登录后才会跟着账号走。</p>}
@@ -156,6 +159,25 @@ function Library({ missing }: { missing: boolean }) {
           ] as const).map(([id, Icon]) => (
             <button key={id} type="button" role="tab" aria-selected={view === id} className={view === id ? "is-on" : ""} onClick={() => setView(id)} data-testid={`view-${id}`}>
               <Icon size={14} /> {VIEW_LABEL[id]}
+            </button>
+          ))}
+        </div>
+        <div className="rd-tabs" role="tablist" aria-label="课单">
+          {SHELVES.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={shelf === id}
+              className={shelf === id ? "is-on" : ""}
+              onClick={() => {
+                setShelf(id);
+                if (id === "added") setSort("created");
+                if (id === "studied") setSort("opened");
+              }}
+              data-testid={`shelf-${id}`}
+            >
+              {SHELF_LABEL[id]}
             </button>
           ))}
         </div>
@@ -214,7 +236,7 @@ function Library({ missing }: { missing: boolean }) {
 
       {!rows.length ? (
         <div className="rd-empty rd-empty-lg">
-          <p>{st.lessons.length ? "没有符合筛选的课。" : "还没有课。导入一个 YouTube 链接，或先看示例。"}</p>
+          <p>{st.lessons.length ? (shelf === "added" && !filtering ? "没有还没打开的课。" : shelf === "studied" && !filtering ? "还没有学过的课。" : "没有符合筛选的课。") : "还没有课。导入一个 YouTube 链接，或先看示例。"}</p>
           {!st.lessons.length && (
             <button className="rd-btn" type="button" onClick={trySample}>
               <BookOpen size={16} /> 试试示例
@@ -245,7 +267,7 @@ function Library({ missing }: { missing: boolean }) {
                   <td>{row.video ? "视频" : "文本"}</td>
                   <td className="num">{row.unique}</td>
                   <td className="num">{row.known}%</td>
-                  <td>{row.video && row.opened > 0 ? (row.done ? "已看完" : `第 ${(row.sid ?? 0) + 1} 句`) : openedLabel(row.opened || row.created)}</td>
+                  <td>{row.video ? lessonProgress(row).label : openedLabel(row.opened || row.created)}</td>
                   <td><DeleteButton armed={armed === row.id} onClick={() => drop(row.id)} /></td>
                 </tr>
               ))}
@@ -281,6 +303,7 @@ function Library({ missing }: { missing: boolean }) {
 }
 
 function LessonTile({ row, armed, onDelete }: { row: LessonRow; armed: boolean; onDelete: () => void }) {
+  const progress = lessonProgress(row);
   return (
     <article className="rd-card" data-testid="lesson-card">
       <a className="rd-card-hit" href={`#/reader?l=${row.id}`}>
@@ -292,11 +315,11 @@ function LessonTile({ row, armed, onDelete }: { row: LessonRow; armed: boolean; 
           {row.blue} · <i className="dot dot-yellow" />
           {row.learning}
         </span>
-        <span className="rd-bar">
-          <span style={{ width: `${row.known}%` }} />
+        <span className="rd-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.pct} aria-label={progress.label}>
+          <span style={{ width: `${progress.pct}%` }} />
         </span>
         <span className="rd-card-foot">
-          <span>{row.video && row.opened > 0 ? (row.done ? "已看完" : `看到第 ${(row.sid ?? 0) + 1} 句`) : `${LANE_LABEL[row.lane]} · ${row.known}% 已知`}</span>
+          <span>{progress.label}</span>
           {row.video && <Youtube size={12} />}
         </span>
       </a>
