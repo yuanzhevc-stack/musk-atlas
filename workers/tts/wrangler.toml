@@ -4,10 +4,6 @@ compatibility_date = "2026-10-01"
 account_id = "be75f707c7a89362cba8a01e5538b7f8"
 workers_dev = true
 
-# A long video waits on speech-to-text. The wait is network, not CPU, but keep the ceiling high.
-[limits]
-cpu_ms = 300000
-
 [vars]
 VOICE = "rex"
 # Max new characters synthesized per UTC day (cost cap: 200k chars ≈ $3 at $15 / 1M chars).
