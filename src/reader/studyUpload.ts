@@ -19,7 +19,6 @@ export function studyFileOk(meta: { size: number; height: number; duration: numb
   if (!Number.isFinite(meta.height) || meta.height < 1) return "读不到画面。";
   if (meta.height > 720) return "高度超过 720。先压到 720p 再上传。";
   if (!Number.isFinite(meta.duration) || meta.duration < 3) return "视频太短。";
-  if (meta.duration > 3 * 60 * 60) return "超过 3 小时。";
   return null;
 }
 

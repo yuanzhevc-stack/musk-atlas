@@ -14,6 +14,7 @@ test("parts stay under the worker body limit and the last part can be short", ()
 test("a file taller than 720 is refused before upload", () => {
   assert.equal(studyFileOk({ size: 3_000_000, height: 1080, duration: 60 }), "高度超过 720。先压到 720p 再上传。");
   assert.equal(studyFileOk({ size: 3_000_000, height: 480, duration: 60 }), null);
+  assert.equal(studyFileOk({ size: 3_000_000, height: 480, duration: 4 * 60 * 60 }), null);
   assert.equal(studyFileOk({ size: 100, height: 480, duration: 60 }), "文件太小。");
 });
 
