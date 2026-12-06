@@ -91,5 +91,7 @@ export async function faststartMp4(file: Blob): Promise<Blob> {
   if (!moovBox || moovAt + moovBox.size > file.size) return file;
   const moov = await bytes(file, moovAt, moovAt + moovBox.size);
   patchMoov(moov, moov.byteLength);
-  return new Blob([file.slice(0, mdatAt), moov, file.slice(mdatAt, moovAt)], { type: file.type || "video/mp4" });
+  const index = new ArrayBuffer(moov.byteLength);
+  new Uint8Array(index).set(moov);
+  return new Blob([file.slice(0, mdatAt), index, file.slice(mdatAt, moovAt)], { type: file.type || "video/mp4" });
 }

@@ -8,6 +8,12 @@ function u32(n: number): Uint8Array {
   return b;
 }
 
+function part(data: Uint8Array): ArrayBuffer {
+  const out = new ArrayBuffer(data.byteLength);
+  new Uint8Array(out).set(data);
+  return out;
+}
+
 function atom(type: string, body: Uint8Array): Uint8Array {
   const out = new Uint8Array(8 + body.length);
   out.set(u32(out.length), 0);
@@ -25,7 +31,7 @@ test("an index after the media is moved in front and chunk offsets follow it", a
   const stco = atom("stco", new Uint8Array([0, 0, 0, 0, 0, 0, 0, 1, ...u32(sampleAt)]));
   const stbl = atom("stbl", stco);
   const moov = atom("moov", atom("trak", stbl));
-  const file = new Blob([ftyp, mdat, moov], { type: "video/mp4" });
+  const file = new Blob([part(ftyp), part(mdat), part(moov)], { type: "video/mp4" });
   const out = new Uint8Array(await (await faststartMp4(file)).arrayBuffer());
   assert.equal(String.fromCharCode(...out.subarray(ftyp.length + 4, ftyp.length + 8)), "moov");
   const view = new DataView(out.buffer);
@@ -38,7 +44,7 @@ test("an index after the media is moved in front and chunk offsets follow it", a
 test("a file that already starts with the index is left alone", async () => {
   const ftyp = atom("ftyp", new Uint8Array(4));
   const moov = atom("moov", new Uint8Array(4));
-  const file = new Blob([ftyp, moov]);
+  const file = new Blob([part(ftyp), part(moov)]);
   const out = await faststartMp4(file);
   assert.equal(out, file);
 });
