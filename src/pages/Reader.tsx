@@ -13,7 +13,8 @@ import { DESK_VIEWS, KIND_FILTERS, KIND_LABEL, LANES, LANE_LABEL, LESSON_SORTS, 
 import { unmarkedWords, highlightRuns, resumeSid } from "../reader/lessonDesk";
 import { normalize, parse, phraseIndex, reader, useReader, type Context, type Item, type Lesson, type Status, type Token } from "../reader/model";
 import { lessonMedia } from "../reader/sync";
-import { cutStudy, studyFileOk, uploadStudy } from "../reader/studyUpload";
+import { cutStudy, studyFileOk } from "../reader/studyUpload";
+import { dismissStudyJob, enqueueStudy, retryStudyJob, useStudyJobs } from "../reader/studyJobs";
 import { VideoStudy } from "../reader/VideoStudy";
 import { gsel } from "../reader/select";
 import { captionsToLesson, clockOf, fetchCaptions, watchUrl, youtubeIdIn } from "../reader/youtube";
@@ -35,8 +36,12 @@ So the question is: why is it so expensive? It's not that people are stupid. It'
 export function ReaderPage({ l, s }: { l?: string; s?: string }) {
   const st = useReader();
   const lesson = l ? st.lessons.find((x) => x.id === l) : undefined;
-  if (l && lesson) return <LessonView key={lesson.id} lesson={lesson} focusSid={s ? Number(s) : undefined} />;
-  return <Library missing={!!l} />;
+  return (
+    <>
+      {l && lesson ? <LessonView key={lesson.id} lesson={lesson} focusSid={s ? Number(s) : undefined} /> : <Library missing={!!l} />}
+      <StudyTray />
+    </>
+  );
 }
 
 /* ---------- library ---------- */
@@ -353,6 +358,35 @@ function DeleteButton({ armed, onClick }: { armed: boolean; onClick: () => void 
   );
 }
 
+function StudyTray() {
+  const jobs = useStudyJobs();
+  const account = useAccount();
+  if (!jobs.length) return null;
+  return (
+    <div className="rd-jobs" data-testid="study-jobs">
+      {jobs.map((job) => (
+        <div key={job.id} className={`rd-job is-${job.phase}`} role="status">
+          <div className="rd-job-row">
+            <b>{job.title}</b>
+            {job.phase !== "work" && (
+              <button type="button" className="rd-job-x" aria-label="关闭提醒" onClick={() => dismissStudyJob(job.id)}>
+                <Close size={14} />
+              </button>
+            )}
+          </div>
+          <span>{job.phase === "done" && job.sentences ? `${job.sentences} 句，已放进课程` : job.note}</span>
+          {job.phase === "done" && job.lessonId ? <a href={`#/reader?l=${job.lessonId}`}>去学习</a> : null}
+          {job.phase === "error" && job.v ? (
+            <button type="button" className="rd-btn" onClick={() => void retryStudyJob(job.id, account.session?.token || "")}>
+              再转写一次
+            </button>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const account = useAccount();
   const [title, setTitle] = useState("");
@@ -395,24 +429,19 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       setErr("只收 mp4。");
       return;
     }
-    setBusy(true);
+    const name = title.trim() || file.name.replace(/\.mp4$/i, "").replace(/[_]+/g, " ").slice(0, 120) || "上传的视频";
     setErr("");
-    setRetryV("");
     setNote("正在读视频…");
     try {
       const meta = await probeVideo(file);
       const refused = studyFileOk({ size: file.size, height: meta.height, duration: meta.duration });
       if (refused) throw new Error(refused);
-      const name = file.name.replace(/\.mp4$/i, "").replace(/[_]+/g, " ").slice(0, 120) || "上传的视频";
-      const lesson = await uploadStudy(file, token, meta, setNote);
-      finishUpload(lesson.v, lesson.text, lesson.times, name, meta.duration, file.size);
+      enqueueStudy({ file, token, meta, title: name });
+      reset();
+      onClose();
     } catch (e) {
-      const error = e as Error & { v?: string };
-      setErr(error.message);
+      setErr((e as Error).message);
       setNote("");
-      if (error.v) setRetryV(error.v);
-    } finally {
-      setBusy(false);
     }
   };
   const retryCut = async () => {
@@ -475,7 +504,7 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
               data-testid="import-file"
             />
           </label>
-          <p>登录后选一个不超过 720p 的 mp4。这页上传、转写、按句切开，不用再经对话。</p>
+          <p>选好就可以关掉这个窗口，接着学别的。传完会在页面下方提醒。先别关掉整个网站。</p>
           {note && <p data-testid="import-note">{note}</p>}
           {retryV && (
             <button className="rd-btn" type="button" disabled={busy} onClick={() => void retryCut()}>
