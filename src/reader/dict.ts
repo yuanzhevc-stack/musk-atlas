@@ -5,8 +5,10 @@
  *  2. Word Atlas lexicon (Chinese gloss) when the word is in it.
  *  3. Machine translation (MyMemory, then Google gtx) when the dictionary has no hit, and for phrases.
  *  4. English definitions from dictionaryapi.dev when available.
+ *  5. A short AI gloss when every source above is empty, so a phrase can still be saved.
  *  Online results are cached in memory + localStorage. */
 import { useEffect, useState } from "react";
+import { askWord } from "./ask";
 import type { Atlas } from "../atlas/types";
 import { useAtlas } from "../atlas/context";
 
@@ -256,7 +258,7 @@ export function lookup(key: string) {
 }
 
 /* ---------- combined suggestions ---------- */
-export type Source = "词典" | "词库" | "机器翻译" | "英英";
+export type Source = "词典" | "词库" | "机器翻译" | "英英" | "AI";
 export interface Sense {
   text: string;
   src: Source;
@@ -269,11 +271,27 @@ export interface Meanings {
   loading: boolean;
   failed: boolean;
   lexId?: string;
+  retry: () => void;
 }
 
-export function useMeanings(key: string): Meanings {
+const GLOSS_Q = "用一句简体中文写出这个词或短语在原句里的意思";
+
+/** Last resort when the dictionary and machine translation both come back empty. */
+export function glossWithAi(term: string, sentence = "") {
+  const key = term.trim().slice(0, 80);
+  const line = sentence.trim().slice(0, 280);
+  if (!key) return Promise.resolve(null);
+  return cached<string>(`ai:${key}:${line}`, async () => {
+    const result = await askWord(key, GLOSS_Q, line);
+    if (!result.ok) return null;
+    const lead = result.data.lead.trim();
+    return /[\u4e00-\u9fff]/.test(lead) ? lead : null;
+  });
+}
+
+export function useMeanings(key: string, sentence = ""): Meanings {
   const atlas = useAtlas();
-  const [st, setSt] = useState<{ dict?: DictHit[] | null; mt?: string | null; api?: { ipa?: string; defs: Def[] } | null; needMt: boolean }>({ needMt: false });
+  const [st, setSt] = useState<{ dict?: DictHit[] | null; mt?: string | null; api?: { ipa?: string; defs: Def[] } | null; needMt: boolean; ai?: string | null }>({ needMt: false });
   useEffect(() => {
     let live = true;
     setSt({ needMt: false });
@@ -309,14 +327,29 @@ export function useMeanings(key: string): Meanings {
   const apiDefs = st.api?.defs ?? [];
   for (const d of apiDefs.slice(0, 3)) push({ text: `${d.pos}. ${d.text}`, src: "英英" });
   if (!apiDefs.length) for (const h of st.dict ?? []) for (const e of h.en.slice(0, 2)) push({ text: e, src: "英英", of: h.lemma });
+  if (st.ai) push({ text: st.ai, src: "AI" });
 
-  const pending = st.dict === undefined || (st.needMt && st.mt === undefined) || st.api === undefined;
+  const settled = st.dict !== undefined && (!st.needMt || st.mt !== undefined) && st.api !== undefined;
+  const needAi = settled && senses.length === 0 && st.ai === undefined;
+  useEffect(() => {
+    if (!needAi) return;
+    let live = true;
+    glossWithAi(key, sentence).then((ai) => {
+      if (live) setSt((s) => ({ ...s, ai: ai || "" }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [needAi, key, sentence]);
+
+  const pending = !settled || needAi;
   return {
     senses,
     ipa: st.dict?.[0]?.ipa || st.api?.ipa || "",
     loading: pending && !senses.length,
-    failed: !pending && !senses.length,
+    failed: settled && !needAi && !senses.length,
     lexId: lexHit?.id,
+    retry: () => setSt((s) => ({ ...s, ai: undefined })),
   };
 }
 

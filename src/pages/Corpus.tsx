@@ -453,6 +453,6 @@ export function ReviewSheet({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 function RowMeanings({ it }: { it: Item }) {
-  const m = useMeanings(it.key);
+  const m = useMeanings(it.key, it.ctx?.sentence);
   return <MeaningList m={m} onPick={(t) => reader.upsert(it.text, { meaning: !it.meaning ? t : it.meaning.includes(t) ? it.meaning : `${it.meaning}；${t}` })} />;
 }

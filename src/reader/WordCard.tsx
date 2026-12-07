@@ -63,7 +63,7 @@ export function WordCard({
   const st = useReader();
   const it = st.items[k];
   const isPhrase = k.includes(" ");
-  const m = useMeanings(k);
+  const m = useMeanings(k, ctx.sentence);
   const [hint, setHint] = useState(0);
   const [showMusk, setShowMusk] = useState(false);
   best.current = m.senses[0]?.text ?? "";
