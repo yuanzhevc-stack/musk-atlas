@@ -17,6 +17,17 @@ test("a period before a capital is a sentence, including plain us.", () => {
   assert.equal(cut.times.length, 2);
   assert.match(cut.text, /^Hello from us\.\nIs there more\?$/);
   assert.equal(parse(cut.text).sentences.length, cut.times.length);
+  assert.ok(cut.ends[0] < cut.times[1]);
+  assert.ok(cut.ends[0] >= 1);
+});
+
+test("a long pause does not keep playing into the next sentence", () => {
+  const cut = cutLesson([
+    row("Want.", 1, 1.4),
+    row("Later.", 12, 12.3),
+  ]);
+  assert.ok(cut.ends[0] < 2);
+  assert.ok(cut.ends[0] > 1.4);
 });
 
 test("U.S. stays inside the sentence and a long line splits at the later comma", () => {

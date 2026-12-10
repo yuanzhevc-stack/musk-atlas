@@ -21,6 +21,8 @@ test("sentence span stops at the next caption and caps a long gap", () => {
   assert.deepEqual(sentenceSpan([0, 5, 40], 1), { t: 5, e: 35 });
   assert.deepEqual(sentenceSpan([0, 5, 40], 2), { t: 40, e: 46 });
   assert.equal(sentenceSpan([0, 5], 3), null);
+  assert.deepEqual(sentenceSpan([0, 12], 0, [1.5]), { t: 0, e: 1.5 });
+  assert.deepEqual(sentenceSpan([0, 1], 0, [1.4]), { t: 0, e: 1.4 });
 });
 
 test("a new save records the youtube id and time without calling it Musk", () => {

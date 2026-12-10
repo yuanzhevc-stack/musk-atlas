@@ -20,18 +20,21 @@ export function sentenceAt(times: number[], t: number): number {
   return ans;
 }
 
-/** [start, end] of one caption sentence. End is the next start, otherwise start+6, and never more than 30s. */
-export function sentenceSpan(times: number[], sid: number): { t: number; e: number } | null {
+/** [start, end] of one caption sentence. Prefer the spoken end of its last word.
+ *  Falling back to the next start runs into the next sentence, or cuts this one off when that stamp is early. */
+export function sentenceSpan(times: number[], sid: number, ends?: number[]): { t: number; e: number } | null {
   const t = times[sid];
   if (t == null || !Number.isFinite(t)) return null;
+  const marked = ends?.[sid];
+  if (typeof marked === "number" && Number.isFinite(marked) && marked > t) return { t, e: marked };
   const next = times.slice(sid + 1).find((x) => typeof x === "number" && x > t);
   return { t, e: Math.min(next ?? t + 6, t + 30) };
 }
 
 /** YouTube source stored on a new corpus item. Undefined when this sentence has no timestamp. */
-export function lessonMedia(yt: { v: string; times: number[] } | undefined, sid: number): MediaRef | undefined {
+export function lessonMedia(yt: { v: string; times: number[]; ends?: number[] } | undefined, sid: number): MediaRef | undefined {
   if (!yt?.v) return undefined;
-  const span = sentenceSpan(yt.times, sid);
+  const span = sentenceSpan(yt.times, sid, yt.ends);
   if (!span) return undefined;
   return { kind: "youtube", v: yt.v, t: span.t, e: span.e };
 }
@@ -50,12 +53,14 @@ type PlanCtx = {
   media?: { kind?: string; v?: string; t?: number; e?: number };
 } | null | undefined;
 
+type PlanLesson = { id: string; yt?: { v: string; times: number[]; ends?: number[] } } | undefined;
+
 /** Which real source can play this saved item. Does not invent a clip. */
-export function sourcePlan(ctx: PlanCtx, lesson: { id: string; yt?: { v: string; times: number[] } } | undefined): SourcePlan {
+export function sourcePlan(ctx: PlanCtx, lesson: PlanLesson): SourcePlan {
   if (!ctx) return { type: "none" };
   if (ctx.musk?.v) return { type: "musk", v: ctx.musk.v, t: ctx.musk.t };
   if (lesson && lesson.id === ctx.lesson && lesson.yt?.v) {
-    const span = sentenceSpan(lesson.yt.times, ctx.sid ?? -1);
+    const span = sentenceSpan(lesson.yt.times, ctx.sid ?? -1, lesson.yt.ends);
     if (span) return { type: "youtube", v: lesson.yt.v, t: span.t, e: span.e };
   }
   const m = ctx.media;

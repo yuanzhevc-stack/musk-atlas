@@ -6,7 +6,7 @@ import { clock, findSentence, type Sentence } from "../musk/corpus";
 import { muskLookup } from "./MuskSays";
 import { MuskText } from "./MuskText";
 import { parse, useReader, type Item, type Lesson } from "./model";
-import { isConfirmedMusk, sourcePlan } from "./sync";
+import { isConfirmedMusk, sentenceSpan, sourcePlan } from "./sync";
 import { tts, useTts } from "./tts";
 import { YoutubePlayer } from "./YoutubePlayer";
 import { LocalPlayer } from "./LocalPlayer";
@@ -45,10 +45,8 @@ const docOf = (l: Lesson) => {
   return d;
 };
 const spanOf = (l: Lesson, sid: number): [number, number] | null => {
-  const t = l.yt?.times[sid];
-  if (t == null) return null;
-  const nx = l.yt!.times.slice(sid + 1).find((x) => x > t);
-  return [t, Math.min(nx ?? t + 6, t + 30)];
+  const span = l.yt ? sentenceSpan(l.yt.times, sid, l.yt.ends) : null;
+  return span ? [span.t, span.e] : null;
 };
 
 /** An uploaded lesson, or a full file this browser already kept, plays from the file. */

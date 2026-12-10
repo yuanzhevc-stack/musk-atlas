@@ -71,8 +71,8 @@ export interface Lesson {
   sid?: number;
   /** Stamped when 下一句 is pressed on the last sentence. */
   done?: number;
-  /** Imported from YouTube: video id + start time (seconds) of every sentence (by sid). */
-  yt?: { v: string; times: number[]; kind: "manual" | "asr"; author?: string };
+  /** Imported from YouTube or an upload: video id, and the start and spoken end of every sentence. */
+  yt?: { v: string; times: number[]; ends?: number[]; kind: "manual" | "asr"; author?: string };
 }
 
 interface State {

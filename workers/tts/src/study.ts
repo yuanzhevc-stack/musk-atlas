@@ -195,9 +195,10 @@ export async function handleStudy(
     const owner = await readJson<{ user?: string }>(bucket, ownerKey(v));
     if (owner?.user !== user.id) return json({ error: "unknown-upload" }, 404, headers);
     if (!(await bucket.head(mediaKey(v)))) return json({ error: "missing" }, 404, headers);
-    const saved = await readJson<{ text?: string; times?: number[] }>(bucket, `study/cut/${v}.json`);
+    const saved = await readJson<{ text?: string; times?: number[]; ends?: number[] }>(bucket, `study/cut/${v}.json`);
     if (saved && typeof saved.text === "string" && Array.isArray(saved.times) && saved.times.length && saved.times.every((t) => typeof t === "number")) {
-      return json({ v, text: saved.text, times: saved.times, sentences: saved.times.length }, 200, headers);
+      const ends = Array.isArray(saved.ends) && saved.ends.length === saved.times.length && saved.ends.every((t) => typeof t === "number") ? saved.ends : undefined;
+      return json({ v, text: saved.text, times: saved.times, ...(ends ? { ends } : {}), sentences: saved.times.length }, 200, headers);
     }
     if (!(await spend(bucket, user, opts.now))) return json({ error: "budget" }, 429, headers);
     let heard: { words: CutWord[] };
@@ -210,8 +211,8 @@ export async function handleStudy(
     const cut = cutLesson(heard.words);
     const sentences = cut.text ? cut.text.split(/\n+/).filter((line) => line.trim()).length : 0;
     if (!cut.text || sentences !== cut.times.length) return json({ error: "empty" }, 502, headers);
-    await bucket.put(`study/cut/${v}.json`, JSON.stringify({ text: cut.text, times: cut.times }));
-    return json({ v, text: cut.text, times: cut.times, sentences }, 200, headers);
+    await bucket.put(`study/cut/${v}.json`, JSON.stringify({ text: cut.text, times: cut.times, ends: cut.ends }));
+    return json({ v, text: cut.text, times: cut.times, ends: cut.ends, sentences }, 200, headers);
   }
 
   return json({ error: "not-found" }, 404, headers);

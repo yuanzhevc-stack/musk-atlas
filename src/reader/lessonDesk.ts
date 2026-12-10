@@ -163,11 +163,11 @@ export function loopDecision(input: LoopInput): LoopDecision {
   return { type: "hold" };
 }
 
-export function loopRange(times: number[], from: number, to: number): { start: number; end: number } | null {
+export function loopRange(times: number[], from: number, to: number, ends?: number[]): { start: number; end: number } | null {
   if (!times.length) return null;
   const a = Math.max(0, Math.min(from, to));
   const b = Math.min(times.length - 1, Math.max(from, to));
-  const span = sentenceSpan(times, b);
+  const span = sentenceSpan(times, b, ends);
   const start = times[a];
   if (span == null || start == null || !Number.isFinite(start)) return null;
   return { start, end: Math.max(span.e, start + 0.2) };

@@ -49,6 +49,7 @@ export interface StudyLesson {
   v: string;
   text: string;
   times: number[];
+  ends?: number[];
 }
 
 export async function uploadStudy(
@@ -133,8 +134,9 @@ export async function uploadStudy(
   }
 }
 
-function alignedCut(text: string, times: number[]): { text: string; times: number[] } | null {
-  if (parse(text).sentences.length === times.length) return { text, times };
+function alignedCut(text: string, times: number[], ends: number[] = []): { text: string; times: number[]; ends?: number[] } | null {
+  const marked = ends.length === times.length ? ends : undefined;
+  if (parse(text).sentences.length === times.length) return marked ? { text, times, ends: marked } : { text, times };
   const nextTimes: number[] = [];
   const paras: string[] = [];
   let i = 0;
@@ -166,10 +168,11 @@ export async function cutStudy(v: string, token: string, onProgress: (label: str
     body: JSON.stringify({ v }),
   });
   if (!res.ok) return fail(res);
-  const body = (await res.json()) as { v?: string; text?: string; times?: number[] };
+  const body = (await res.json()) as { v?: string; text?: string; times?: number[]; ends?: number[] };
   const text = typeof body.text === "string" ? body.text : "";
   const times = Array.isArray(body.times) ? body.times.filter((t) => typeof t === "number") : [];
-  const cut = alignedCut(text, times);
+  const ends = Array.isArray(body.ends) ? body.ends.filter((t) => typeof t === "number") : [];
+  const cut = alignedCut(text, times, ends);
   if (!cut) throw new Error("切句和句数对不上。");
-  return { v: body.v || v, text: cut.text, times: cut.times };
+  return { v: body.v || v, text: cut.text, times: cut.times, ends: cut.ends };
 }

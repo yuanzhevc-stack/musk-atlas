@@ -14,6 +14,8 @@ import { readNote, writeNote } from "./lessonNotes";
 import { centerScroll, followAllowed, lessonMedia, sentenceAt, sentenceSpan, shouldRecenter } from "./sync";
 import { YoutubePlayer, type PlayerHandle, type PlayerPhase } from "./YoutubePlayer";
 import { captionsToLesson, clockOf, fetchCaptions, sentenceCase, watchUrl } from "./youtube";
+import { cutStudy } from "./studyUpload";
+import { useAccount } from "./cloud";
 import { toast } from "../ui/Toast";
 import { go } from "../lib/router";
 
@@ -181,6 +183,8 @@ export function VideoStudy({
 }) {
   const yt = lesson.yt!;
   const times = yt.times;
+  const ends = yt.ends;
+  const account = useAccount();
   const player = useRef<PlayerHandle>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const hold = useRef(0);
@@ -189,8 +193,10 @@ export function VideoStudy({
   const dragEnd = useRef(0);
   const anchor = useRef<number | null>(null);
   const timesRef = useRef(times);
+  const endsRef = useRef(ends);
   const curRef = useRef(cur);
   timesRef.current = times;
+  endsRef.current = ends;
   curRef.current = cur;
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -288,7 +294,7 @@ export function VideoStudy({
     setSel(null);
     curRef.current = sid;
     setCur(sid);
-    const cue = pauseAfter && !loopOn && pointA == null ? loopRange(timesRef.current, sid, sid) : null;
+    const cue = pauseAfter && !loopOn && pointA == null ? loopRange(timesRef.current, sid, sid, endsRef.current) : null;
     player.current?.seek(t, cue);
     player.current?.play();
   };
@@ -550,6 +556,25 @@ export function VideoStudy({
   };
 
   useEffect(() => {
+    const token = account.session?.token;
+    if (!token || lesson.url || ends?.length === times.length) return;
+    let live = true;
+    cutStudy(yt.v, token)
+      .then((cut) => {
+        if (!live || cut.ends?.length !== times.length || cut.times.length !== times.length) return;
+        if (cut.times.some((t, i) => t !== times[i])) return;
+        const current = reader.get().lessons.find((item) => item.id === lesson.id);
+        if (!current?.yt || current.yt.ends?.length === current.yt.times.length) return;
+        reader.updateLesson(lesson.id, { yt: { ...current.yt, ends: cut.ends } });
+      })
+      .catch(() => {
+        /* the stored starts still play */
+      });
+    return () => {
+      live = false;
+    };
+  }, [lesson.id, yt.v, lesson.url, account.session?.token, ends, times]);
+  useEffect(() => {
     let live = true;
     const v = yt.v;
     const cased = lesson.text.split("\n").map((line) => sentenceCase(line)).join("\n");
@@ -589,12 +614,13 @@ export function VideoStudy({
     if (Date.now() < hold.current) return;
     const current = curRef.current;
     const times = timesRef.current;
+    const ends = endsRef.current;
     const looping = loopOn || pointA != null;
     const span = looping
       ? pointA != null && !loopOn
-        ? loopRange(times, pointA, Math.max(pointA, current))
-        : loopRange(times, current, current)
-      : loopRange(times, current, current);
+        ? loopRange(times, pointA, Math.max(pointA, current), ends)
+        : loopRange(times, current, current, ends)
+      : loopRange(times, current, current, ends);
     if (looping && span) {
       const holding = loopHold.current != null;
       const decision = loopDecision({
@@ -735,7 +761,7 @@ export function VideoStudy({
     const hit = !!sel && line.tokens.length > 0 && sel.to >= line.tokens[0].i && sel.from <= line.tokens[line.tokens.length - 1].i;
     const disclosure = rowDisclosure(mode, revealed, line.sid === cur, inTranscript);
     const saved = items[normalize(line.text)]?.kind === "sentence";
-    const span = sentenceSpan(times, line.sid);
+    const span = sentenceSpan(times, line.sid, ends);
     const timeLabel = span ? `${clockOf(span.t)} - ${clockOf(span.e)}` : "–";
     return (
       <div
@@ -785,7 +811,7 @@ export function VideoStudy({
       </div>
     );
   };
-  const bound = pauseAfter && !loopOn && pointA == null ? loopRange(times, cur, cur) : null;
+  const bound = pauseAfter && !loopOn && pointA == null ? loopRange(times, cur, cur, ends) : null;
   return createPortal(
     <div className={`desk ${mode === "read" ? "is-read" : ""}`} data-testid="video-study">
       <header className="desk-top">

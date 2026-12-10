@@ -82,11 +82,11 @@ async function pump() {
   }
 }
 
-function saveLesson(input: Input, lesson: { v: string; text: string; times: number[] }, bytes: number) {
+function saveLesson(input: Input, lesson: { v: string; text: string; times: number[]; ends?: number[] }, bytes: number) {
   const saved = reader.addLesson({
     title: input.title,
     text: lesson.text,
-    yt: { v: lesson.v, times: lesson.times, kind: "asr" },
+    yt: { v: lesson.v, times: lesson.times, ...(lesson.ends?.length === lesson.times.length ? { ends: lesson.ends } : {}), kind: "asr" },
   });
   if (bytes >= 100_000 && input.meta.duration >= 3) rememberReady(lesson.v, bytes, input.meta.duration, true);
   return saved;

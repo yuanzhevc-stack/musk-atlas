@@ -86,9 +86,12 @@ test("a signed-in upload can be cut, and a stranger cannot", async () => {
     },
   });
   assert.equal(cut.status, 200);
-  const body = (await cut.json()) as { text: string; times: number[]; sentences: number };
+  const body = (await cut.json()) as { text: string; times: number[]; ends: number[]; sentences: number };
   assert.equal(body.sentences, 2);
   assert.equal(body.times.length, 2);
+  assert.equal(body.ends.length, 2);
+  assert.ok(body.ends[0] < body.times[1]);
+  assert.ok(body.ends[0] >= 0.9);
   assert.match(body.text, /Hello there\./);
   const stranger = await handleStudy(new Request("https://worker.test/study/cut", { method: "POST", body: JSON.stringify({ v: opened.v }) }), store, headers, {
     now: 1,

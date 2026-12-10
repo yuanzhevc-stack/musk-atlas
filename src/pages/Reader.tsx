@@ -407,11 +407,11 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     setNote("");
     setRetryV("");
   };
-  const finishUpload = (v: string, body: string, times: number[], name: string, duration: number, bytes: number) => {
+  const finishUpload = (v: string, body: string, times: number[], name: string, duration: number, bytes: number, ends?: number[]) => {
     const ls = reader.addLesson({
       title: title.trim() || name,
       text: body,
-      yt: { v, times, kind: "asr" },
+      yt: { v, times, ...(ends?.length === times.length ? { ends } : {}), kind: "asr" },
     });
     if (bytes >= 100_000 && duration >= 3) rememberReady(v, bytes, duration, true);
     reset();
@@ -452,7 +452,7 @@ function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     setErr("");
     try {
       const lesson = await cutStudy(v, token, setNote);
-      finishUpload(lesson.v, lesson.text, lesson.times, "上传的视频", 0, 0);
+      finishUpload(lesson.v, lesson.text, lesson.times, "上传的视频", 0, 0, lesson.ends);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
