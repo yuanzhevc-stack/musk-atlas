@@ -16,6 +16,19 @@ const ABBR = new Set("mr mrs ms dr prof sr jr st vs etc eg ie e.g i.e cf al appr
 const FILLER = new Set(["uh", "um", "hmm", "uhh", "umm", "mm", "mhm"]);
 const MAX_WORDS = 22;
 const PARA_GAP = 0.9;
+const TAIL = 0.12;
+const GUARD = 0.05;
+
+/** Stop when this sentence's last word has finished. Do not run up to the next sentence, and do not cut the last word if the next stamp is early. */
+export function spokenEnd(start: number, lastEnd: number, nextStart?: number): number {
+  let end = lastEnd + TAIL;
+  if (nextStart != null && Number.isFinite(nextStart) && nextStart > start && nextStart > lastEnd + GUARD) {
+    end = Math.min(end, nextStart - GUARD);
+  }
+  if (end < lastEnd) end = lastEnd;
+  if (end < start + 0.2) end = start + 0.2;
+  return Math.round(end * 100) / 100;
+}
 
 function bare(token: string): string {
   return token.replace(/[^A-Za-z']/g, "").toLowerCase();
@@ -136,17 +149,20 @@ function splitLong(buf: CutWord[]): CutWord[][] {
   return [...splitLong(left), ...splitLong(right)];
 }
 
-export function cutLesson(words: CutWord[]): { text: string; times: number[] } {
+export function cutLesson(words: CutWord[]): { text: string; times: number[]; ends: number[] } {
+  const pieces: CutWord[][] = [];
+  for (const group of semanticGroups(joinTokens(words))) pieces.push(...splitLong(group));
   const lines: { text: string; t: number; e: number }[] = [];
-  for (const group of semanticGroups(joinTokens(words))) {
-    for (const piece of splitLong(group)) {
-      const text = tidy(piece.map((w) => w.w).join(" "));
-      if (text) lines.push({ text, t: piece[0].s, e: piece[piece.length - 1].e });
-    }
-  }
+  pieces.forEach((piece, i) => {
+    const text = tidy(piece.map((w) => w.w).join(" "));
+    if (!text) return;
+    const next = pieces[i + 1]?.[0]?.s;
+    lines.push({ text, t: piece[0].s, e: spokenEnd(piece[0].s, piece[piece.length - 1].e, next) });
+  });
   const paras: string[][] = [];
   let para: string[] = [];
   const times: number[] = [];
+  const ends: number[] = [];
   let last = -0.1;
   lines.forEach((line, i) => {
     let t = Math.round(line.t * 10) / 10;
@@ -158,7 +174,8 @@ export function cutLesson(words: CutWord[]): { text: string; times: number[] } {
     }
     para.push(line.text);
     times.push(t);
+    ends.push(Math.max(line.e, Math.round((t + 0.2) * 100) / 100));
   });
   if (para.length) paras.push(para);
-  return { text: paras.map((p) => p.join("\n")).join("\n\n"), times };
+  return { text: paras.map((p) => p.join("\n")).join("\n\n"), times, ends };
 }
