@@ -9,6 +9,8 @@ import { parse, useReader, type Item, type Lesson } from "./model";
 import { isConfirmedMusk, sourcePlan } from "./sync";
 import { tts, useTts } from "./tts";
 import { YoutubePlayer } from "./YoutubePlayer";
+import { LocalPlayer } from "./LocalPlayer";
+import { fullMediaUrl, rememberedReady } from "./fullCache";
 import { watchUrl } from "./youtube";
 
 export type Clip = {
@@ -18,7 +20,7 @@ export type Clip = {
   from: number;
   to: number;
   title: string;
-  src: "yt" | "musk" | "tts";
+  src: "yt" | "file" | "musk" | "tts";
   t?: number;
   e?: number;
   v?: string;
@@ -49,6 +51,12 @@ const spanOf = (l: Lesson, sid: number): [number, number] | null => {
   return [t, Math.min(nx ?? t + 6, t + 30)];
 };
 
+/** An uploaded lesson, or a full file this browser already kept, plays from the file. */
+export function playsLocalFile(lesson: { url?: string; yt?: { v: string } } | undefined, v: string): boolean {
+  if (lesson?.yt?.v === v && !lesson.url) return true;
+  return rememberedReady(v) != null;
+}
+
 /** Every sentence in video lessons where the key's words occur in a row. */
 function lessonHits(lessons: Lesson[], key: string, skip?: { lesson: string; sid: number }): Clip[] {
   const ws = key.split(" ");
@@ -65,7 +73,7 @@ function lessonHits(lessons: Lesson[], key: string, skip?: { lesson: string; sid
       if (!sp) continue;
       const text = d.sentences[sid];
       const [from, to] = rangeOf(text, key);
-      out.push({ id: `l:${l.id}:${sid}`, text, from, to, title: l.title, src: "yt", v: l.yt.v, t: sp[0], e: sp[1] });
+      out.push({ id: `l:${l.id}:${sid}`, text, from, to, title: l.title, src: playsLocalFile(l, l.yt.v) ? "file" : "yt", v: l.yt.v, t: sp[0], e: sp[1] });
     }
   }
   return out;
@@ -97,7 +105,7 @@ function useSource(it: Item, lessons: Lesson[]): Clip | null | undefined {
   const text = ctx.sentence;
   const [from, to] = it.kind === "sentence" ? [-1, -1] : rangeOf(text, it.key);
   const plan = sourcePlan(ctx, l);
-  if (plan.type === "youtube") return { id: `l:${ctx.lesson}:${ctx.sid}`, text, from, to, title: ctx.title, src: "yt", v: plan.v, t: plan.t, e: plan.e };
+  if (plan.type === "youtube") return { id: `l:${ctx.lesson}:${ctx.sid}`, text, from, to, title: ctx.title, src: playsLocalFile(l, plan.v) ? "file" : "yt", v: plan.v, t: plan.t, e: plan.e };
   if (plan.type === "tts") return { id: `t:${ctx.lesson}:${ctx.sid}`, text, from, to, title: ctx.title, src: "tts" };
   return null;
 }
@@ -130,6 +138,15 @@ function Stage({ c, nonce }: { c: Clip; nonce: number }) {
           </p>
         )}
         <ClipPlayer sentence={c.musk} from={c.from} to={c.to} nonce={nonce} title={c.title} />
+      </>
+    );
+  if (c.src === "file")
+    return (
+      <>
+        <LocalPlayer key={`${c.id}:${nonce}`} src={fullMediaUrl(c.v!)} title={c.title} initial={c.t ?? 0} clip={c.t != null && c.e != null ? { start: c.t, end: c.e } : null} />
+        <p className="musk-stage-text">
+          <Marked c={c} />
+        </p>
       </>
     );
   if (c.src === "yt")
